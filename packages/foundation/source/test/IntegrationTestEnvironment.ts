@@ -41,7 +41,23 @@ export interface IntegrationTestEnvironmentVariables extends EnvironmentVariable
      * then the test host will be 'worker.test.workers.dev'.
      */
     TEST_HOST_SUFFIX?: string;
+
+    /**
+     * Local database files the worker under test uses, by database name: the
+     * sqlite files wrangler keeps for its D1 bindings. `base test` sets this
+     * for a worker on local D1, so tests against `base develop` read and write
+     * the same database the worker does. A JSON string, or the parsed list.
+     */
+    TEST_LOCAL_DATABASES?: string | LocalDatabaseEnvironmentVariables[];
 }
+
+/**
+ * A local database file the worker under test uses.
+ */
+export type LocalDatabaseEnvironmentVariables = {
+    name: string;
+    filePath: string;
+};
 
 let _integrationTestEnvironment: IntegrationTestEnvironment | undefined =
     undefined;
@@ -122,6 +138,20 @@ export class IntegrationTestEnvironment {
 
     get worker(): string | undefined {
         return this._environmentVariables.TEST_WORKER_NAME;
+    }
+
+    /**
+     * The local database file of the given database, when `base test` found
+     * one (see `TEST_LOCAL_DATABASES`).
+     */
+    getLocalDatabaseFile(name: string): string | undefined {
+        let databases = this._environmentVariables.TEST_LOCAL_DATABASES;
+        if (typeof databases === 'string') {
+            databases = JSON.parse(
+                databases,
+            ) as LocalDatabaseEnvironmentVariables[];
+        }
+        return databases?.find((database) => database.name === name)?.filePath;
     }
 
     getDatabaseUrl(name: string): string | undefined {

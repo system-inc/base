@@ -108,6 +108,90 @@ export function resolveImportPath(
 /**
  * Recursively checks if a directory contains any *.integration.test.ts files.
  */
+/**
+ * An import found while reading a worker's settings: where it points, and the
+ * directory of the file that imports it (relative paths resolve from there).
+ */
+interface SettingsImport {
+    importPath: string;
+    fromDir: string;
+}
+
+/**
+ * Resolves a relative import to the TypeScript file it names, or undefined
+ * when it names no file on disk.
+ */
+function resolveRelativeSourceFile(
+    importPath: string,
+    fromDir: string,
+): string | undefined {
+    const base = path.resolve(fromDir, importPath);
+    const candidates = [
+        base,
+        `${base}.ts`,
+        `${base}.tsx`,
+        path.join(base, 'index.ts'),
+    ];
+    return candidates.find(
+        (candidate) =>
+            fs.existsSync(candidate) && fs.statSync(candidate).isFile(),
+    );
+}
+
+/**
+ * The named imports of a settings file and, transitively, of the other
+ * workers' settings files it imports by relative path. A worker's settings can
+ * be built from another worker's (`{ ...ModuleTestSettings, orm: … }`), whose
+ * modules are then imported there rather than here. Only files with the
+ * settings file's own name are followed, so a worker's source tree is never
+ * crawled. The closest file wins when two import the same name. Also returns
+ * every settings file read, this one first.
+ */
+export function collectSettingsImports(settingsFilePath: string): {
+    imports: Map<string, SettingsImport>;
+    files: string[];
+} {
+    const imports = new Map<string, SettingsImport>();
+    const files: string[] = [];
+    const settingsFileName = path.basename(settingsFilePath);
+    const pending = [path.resolve(settingsFilePath)];
+    while (pending.length > 0) {
+        const file = pending.shift()!;
+        if (files.includes(file) || !fs.existsSync(file)) {
+            continue;
+        }
+        files.push(file);
+        const fromDir = path.dirname(file);
+        for (const [name, importPath] of parseImports(
+            fs.readFileSync(file, 'utf8'),
+        )) {
+            if (!imports.has(name)) {
+                imports.set(name, { importPath, fromDir });
+            }
+            if (importPath.startsWith('.')) {
+                const imported = resolveRelativeSourceFile(importPath, fromDir);
+                if (imported && path.basename(imported) === settingsFileName) {
+                    pending.push(imported);
+                }
+            }
+        }
+    }
+    return { imports, files };
+}
+
+/**
+ * The folders of other workers whose settings this worker's settings are built
+ * from: any `settings.ts` reached through its relative imports. Their own
+ * integration tests belong to this worker's run too, since it serves the same
+ * services (module-test-local runs module-test's tests).
+ */
+export function discoverComposedWorkerFolders(
+    settingsFilePath: string,
+): string[] {
+    const [, ...composedFrom] = collectSettingsImports(settingsFilePath).files;
+    return composedFrom.map((file) => path.dirname(file));
+}
+
 function hasIntegrationTests(dirPath: string): boolean {
     if (!fs.existsSync(dirPath)) {
         return false;
@@ -147,9 +231,7 @@ export function discoverModuleIntegrationTests(
         return [];
     }
 
-    const fileContent = fs.readFileSync(settingsFilePath, 'utf8');
-    const imports = parseImports(fileContent);
-    const settingsFileDir = path.dirname(settingsFilePath);
+    const { imports } = collectSettingsImports(settingsFilePath);
     // The resolver is built from the project tsconfig (the runner executes at
     // the project root), so it matches how the worker's own imports resolve.
     const matchPath = createModuleResolver(process.cwd());
@@ -158,23 +240,26 @@ export function discoverModuleIntegrationTests(
     const addedDirs = new Set<string>();
 
     // Determine which imports to check
-    const entriesToCheck: Array<[string, string]> = moduleNames
+    const entriesToCheck: Array<[string, SettingsImport]> = moduleNames
         ? moduleNames
-              .map((name): [string, string] | undefined => {
-                  const importPath = imports.get(name);
-                  if (!importPath) {
+              .map((name): [string, SettingsImport] | undefined => {
+                  const settingsImport = imports.get(name);
+                  if (!settingsImport) {
                       console.warn(
                           `Could not find import for module '${name}' in ${settingsFilePath}`,
                       );
                       return undefined;
                   }
-                  return [name, importPath];
+                  return [name, settingsImport];
               })
-              .filter((entry): entry is [string, string] => entry !== undefined)
+              .filter(
+                  (entry): entry is [string, SettingsImport] =>
+                      entry !== undefined,
+              )
         : Array.from(imports.entries());
 
-    for (const [name, importPath] of entriesToCheck) {
-        const dir = resolveImportPath(importPath, settingsFileDir, matchPath);
+    for (const [name, { importPath, fromDir }] of entriesToCheck) {
+        const dir = resolveImportPath(importPath, fromDir, matchPath);
         if (!dir || addedDirs.has(dir)) {
             continue;
         }

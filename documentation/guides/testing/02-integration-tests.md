@@ -68,6 +68,15 @@ const note = await rpc.call().getNote(id);
 
 Cookies are managed through accessors (`getCookies()`, `setCookie(name, value)`, `clearAllCookies()`) and captured automatically from `Set-Cookie` responses. `getWebSocket()` and `getOrmDatabase(entities)` exist for socket and direct-database assertions.
 
+## Reading the database
+
+`getOrmDatabase(entities, name?)` opens the worker's database directly, for setup and assertions the API doesn't expose (reading an emailed verification code, say). Which database it opens depends on where the worker runs:
+
+- **A worker on D1 under `base develop`**: `base test` finds the sqlite file wrangler keeps for each D1 binding (under the workspace's `persistTo`, or the worker's `.wrangler/state`) and the client opens it, so a local run needs no database credentials. This applies when the test host is the worker's own: localhost, or `settings.server['@default'].host`.
+- **Otherwise**: the client connects to the URL listed for the database in `DATABASES` in the worker's `test.env.toml` (PlanetScale).
+
+The test reads and writes the same database the worker does. Device cookies, sessions and other encrypted values come from the worker's own keys, so get them from the worker (a `/deviceId` request, a sign-in) rather than hard-coding values encrypted elsewhere.
+
 ## Useful flags
 
 ```bash
@@ -76,4 +85,6 @@ npx base test -w app -t "creates a note"   # filter by test name
 npx base test --all-workers                # every worker in the workspace
 ```
 
-Tests run in-band with a 60s default timeout (override with `--test-timeout`). The scaffold's `npm run test:integration` wraps the `--all-workers` form.
+Tests run in-band with a 60s default timeout (override with `--test-timeout`). The scaffold's `npm run test:integration` wraps the `--all-workers` form. Against any environment but Development, `--all-workers` skips workers whose [`deployEnvironment`](../deployment/01-environments-and-configuration.md#scoping-workers-to-environments) leaves it out: there is no deployed worker to test. Development tests target local workers, so they run for every worker.
+
+A worker's settings can be built from another's (`{ ...ModuleTestSettings, orm: { … } }`, to run the same worker on a local database, for example). `base test` then also runs the other worker's own integration tests and those of the modules it imports.

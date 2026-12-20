@@ -7,12 +7,11 @@ import { drizzle } from 'drizzle-orm/planetscale-serverless';
 import { DefaultConfigurationKey } from '@system-inc/base-common/configuration/NamedConfiguration';
 import { OrmConfiguration } from '../../configuration/BaseConfiguration';
 import { OrmEntityClass } from '../entity/OrmEntityClass';
-import { ormGetTable } from '../metadata/OrmSchemaRegistry';
-import { OrmTableMetadata } from '../metadata/OrmTableMetadata';
 import { OrmSchemaBuilderDrizzleMySql } from '../schema/drizzle/OrmSchemaBuilderDrizzleMySql';
 import { MySqlAdapter } from './adapter/drizzle/mysql/MySqlAdapter';
 import { PlanetScaleProvider } from './adapter/drizzle/mysql/PlanetScaleProvider';
 import { OrmDatabaseImpl } from './internal/OrmDatabaseImpl';
+import { ormStandaloneTableMetadata } from './internal/OrmStandaloneTables';
 import { OrmDatabase } from './OrmDatabase';
 
 /**
@@ -29,15 +28,7 @@ export function ormCreatePlanetScaleDatabase(options: {
     databaseName?: string;
     logging?: boolean;
 }): OrmDatabase {
-    const metadata: OrmTableMetadata[] = options.entities.map((entity) => {
-        const tableMetadata = ormGetTable(entity);
-        if (!tableMetadata) {
-            throw new Error(
-                `Entity ${entity.name} is not registered as an @OrmTable.`,
-            );
-        }
-        return tableMetadata;
-    });
+    const metadata = ormStandaloneTableMetadata(options.entities);
 
     const databaseType = { dialect: 'mysql', driver: 'planetscale' } as const;
     const schema = new OrmSchemaBuilderDrizzleMySql().createSchema(metadata);
