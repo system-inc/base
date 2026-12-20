@@ -3,7 +3,7 @@
 
 import { ColumnFilterConditionOperator } from '@system-inc/base-common/graphql/ColumnFilterConditionOperator';
 import { ColumnFilterInput as ColumnFilterInputInterface } from '@system-inc/base-common/graphql/ColumnFilterInput';
-import { Json } from '@system-inc/base-common/json/Json';
+import type { Json } from '@system-inc/base-common/json/Json';
 import { GqlField } from './decorators/GqlField';
 import { GqlInputType } from './decorators/GqlInputType';
 import { GqlJson } from './types/GqlJson';
