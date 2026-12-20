@@ -1,6 +1,8 @@
 // Copyright 2026 System, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import * as fs from 'fs';
+import * as path from 'path';
 import * as yargs from 'yargs';
 
 import { BaseServerSettings } from '@system-inc/base-foundation/base/BaseServerSettings';
@@ -44,11 +46,49 @@ export namespace CliArguments {
  * `process.cwd()` if it isn't set (e.g. when running the bin directly
  * via `node ./packages/cli/dist/base-cli.js`).
  *
+ * `INIT_CWD` is trusted only when it lies inside `process.cwd()`, which is
+ * the shape `npx` produces (the user stood somewhere within the package the
+ * script runs in). When it lies elsewhere, the script was started from
+ * outside the package: a workspace root running one member's script
+ * (`pnpm --filter ./api run base …`), or an outer script whose `INIT_CWD`
+ * the child inherited. The package directory is then the right answer, and
+ * resolving from `INIT_CWD` would look for workers in the wrong project.
+ *
  * Use this anywhere user-provided paths (e.g. `--files`, `--workersFolder`)
  * need to be resolved relative to "where the user was standing."
  */
 export function userCwd(): string {
-    return process.env.INIT_CWD || process.cwd();
+    const cwd = process.cwd();
+    const initCwd = process.env.INIT_CWD;
+    if (!initCwd) {
+        return cwd;
+    }
+    return isWithinDirectory(initCwd, cwd) ? initCwd : cwd;
+}
+
+/**
+ * Whether `candidate` is `directory` itself or lies beneath it. Both are
+ * compared by real path, so a symlinked spelling of the same place (macOS
+ * `/tmp` and `/private/tmp`) counts as the same directory.
+ */
+function isWithinDirectory(candidate: string, directory: string): boolean {
+    const relative = path.relative(realPath(directory), realPath(candidate));
+    return (
+        relative === '' ||
+        (!relative.startsWith('..') && !path.isAbsolute(relative))
+    );
+}
+
+/**
+ * The real path of `target`, or its resolved spelling when it doesn't exist
+ * (an `INIT_CWD` left over from a directory that has since been removed).
+ */
+function realPath(target: string): string {
+    try {
+        return fs.realpathSync(target);
+    } catch {
+        return path.resolve(target);
+    }
 }
 
 export namespace CliPlatformType {

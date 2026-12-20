@@ -1,6 +1,10 @@
 // Copyright 2026 System, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
 import { PlatformType } from '@system-inc/base-foundation/configuration/Platform';
 import { CliPlatformType, userCwd } from './CliHelpers';
 
@@ -46,12 +50,29 @@ describe('CliPlatformType.getPlatformTypeFromArgumentString', () => {
 
 describe('userCwd', () => {
     let originalInitCwd: string | undefined;
+    let originalCwd: string;
+    let workspaceRoot: string;
+    let packageDirectory: string;
+    let workerDirectory: string;
 
     beforeEach(() => {
         originalInitCwd = process.env.INIT_CWD;
+        originalCwd = process.cwd();
+        // A workspace root holding one package with a worker inside it, the
+        // layout a pnpm or npm workspace gives `npx` and `pnpm --filter`.
+        workspaceRoot = fs.mkdtempSync(
+            path.join(os.tmpdir(), 'base-user-cwd-'),
+        );
+        packageDirectory = path.join(workspaceRoot, 'api');
+        workerDirectory = path.join(packageDirectory, 'workers', 'api-worker');
+        fs.mkdirSync(workerDirectory, { recursive: true });
+        // npm and pnpm run a package's scripts with the package as CWD
+        process.chdir(packageDirectory);
     });
 
     afterEach(() => {
+        process.chdir(originalCwd);
+        fs.rmSync(workspaceRoot, { recursive: true, force: true });
         if (originalInitCwd === undefined) {
             delete process.env.INIT_CWD;
         } else {
@@ -59,9 +80,35 @@ describe('userCwd', () => {
         }
     });
 
-    it('returns INIT_CWD when set (matches npm/npx behavior)', () => {
-        process.env.INIT_CWD = '/some/user/dir';
-        expect(userCwd()).toBe('/some/user/dir');
+    it('returns INIT_CWD when the user stood inside the package (npx from a worker folder)', () => {
+        process.env.INIT_CWD = workerDirectory;
+        expect(userCwd()).toBe(workerDirectory);
+    });
+
+    it('returns INIT_CWD when it is the package directory itself', () => {
+        process.env.INIT_CWD = packageDirectory;
+        expect(userCwd()).toBe(packageDirectory);
+    });
+
+    it('returns the package directory when INIT_CWD is the workspace root above it', () => {
+        // `pnpm --filter ./api run base …` from the workspace root
+        process.env.INIT_CWD = workspaceRoot;
+        expect(userCwd()).toBe(process.cwd());
+    });
+
+    it('returns the package directory when INIT_CWD lies outside it entirely', () => {
+        // An INIT_CWD inherited from an outer script started in another project
+        const elsewhere = path.join(workspaceRoot, 'www');
+        fs.mkdirSync(elsewhere);
+        process.env.INIT_CWD = elsewhere;
+        expect(userCwd()).toBe(process.cwd());
+    });
+
+    it('treats a symlinked spelling of a directory inside the package as inside', () => {
+        const link = path.join(workspaceRoot, 'worker-link');
+        fs.symlinkSync(workerDirectory, link);
+        process.env.INIT_CWD = link;
+        expect(userCwd()).toBe(link);
     });
 
     it('falls back to process.cwd() when INIT_CWD is unset', () => {

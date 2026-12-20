@@ -13,14 +13,16 @@ import {
 } from './BaseWorkerProject';
 
 /**
- * `resolveWorkersScope` reads CWD via `userCwd()`, which prefers
- * `INIT_CWD`. Driving the test through `INIT_CWD` lets us simulate
- * "where the user was standing" without touching the real `process.cwd()`.
+ * `resolveWorkersScope` reads CWD via `userCwd()`, which prefers `INIT_CWD`
+ * when it lies inside `process.cwd()`. The tests simulate "where the user was
+ * standing" the way npm and pnpm present it: `process.cwd()` is that
+ * directory and `INIT_CWD` names it. Each test restores the original CWD.
  */
 
 describe('resolveWorkersScope', () => {
     let tmpRoot: string;
     let originalInitCwd: string | undefined;
+    let originalCwd: string;
 
     beforeEach(() => {
         // os.tmpdir() returns /var/... on macOS but the real path is
@@ -30,9 +32,11 @@ describe('resolveWorkersScope', () => {
             fs.mkdtempSync(path.join(os.tmpdir(), 'base-cli-test-')),
         );
         originalInitCwd = process.env.INIT_CWD;
+        originalCwd = process.cwd();
     });
 
     afterEach(() => {
+        process.chdir(originalCwd);
         if (originalInitCwd === undefined) {
             delete process.env.INIT_CWD;
         } else {
@@ -42,6 +46,7 @@ describe('resolveWorkersScope', () => {
     });
 
     function setCwd(dir: string): void {
+        process.chdir(dir);
         process.env.INIT_CWD = dir;
     }
 
@@ -367,15 +372,18 @@ describe('readWorkersFolderFromPackageJson', () => {
 describe('resolvePersistTo', () => {
     let tmpRoot: string;
     let originalInitCwd: string | undefined;
+    let originalCwd: string;
 
     beforeEach(() => {
         tmpRoot = fs.realpathSync(
             fs.mkdtempSync(path.join(os.tmpdir(), 'base-cli-persist-')),
         );
         originalInitCwd = process.env.INIT_CWD;
+        originalCwd = process.cwd();
     });
 
     afterEach(() => {
+        process.chdir(originalCwd);
         if (originalInitCwd === undefined) {
             delete process.env.INIT_CWD;
         } else {
@@ -432,6 +440,7 @@ describe('resolvePersistTo', () => {
         });
         const workerDir = path.join(tmpRoot, 'workers', 'foo');
         fs.mkdirSync(workerDir, { recursive: true });
+        process.chdir(tmpRoot);
         process.env.INIT_CWD = tmpRoot;
 
         const resolved = resolvePersistTo(
@@ -445,6 +454,7 @@ describe('resolvePersistTo', () => {
     it('accepts the camelized persistTo args key yargs produces', () => {
         const workerDir = path.join(tmpRoot, 'workers', 'foo');
         fs.mkdirSync(workerDir, { recursive: true });
+        process.chdir(tmpRoot);
         process.env.INIT_CWD = tmpRoot;
 
         const resolved = resolvePersistTo(
