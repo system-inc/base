@@ -139,29 +139,43 @@ export class IntegrationTestClient {
     }
 
     /**
-     * Creates an {@link OrmDatabase} against the configured test
-     * database for direct DB assertions on Orm entities.
+     * Creates an {@link OrmDatabase} against the test database for direct DB
+     * assertions on Orm entities: the database URL configured for it, or else
+     * the local database file of a worker running under `base develop` (see
+     * `TEST_LOCAL_DATABASES`).
      */
     getOrmDatabase(
         entities: OrmEntityClass[],
         name: string = DefaultConfigurationKey,
     ): OrmDatabase {
+        // Each driver is resolved at call time, not load time: both are
+        // optional peers, and a static import here would make every
+        // consumer's test run require them just to load the harness.
         const url = this.runtime.getDatabaseUrl(name);
-        if (!url) {
-            throw new Error(`Database URL for ${name} is not configured.`);
+        if (url) {
+            const { ormCreatePlanetScaleDatabase } =
+                // eslint-disable-next-line @typescript-eslint/no-require-imports
+                require('../orm/database/OrmStandaloneDatabase') as typeof import('../orm/database/OrmStandaloneDatabase');
+            return ormCreatePlanetScaleDatabase({
+                url,
+                entities,
+                databaseName: name,
+            });
         }
-        // Resolved at call time, not load time: the standalone database
-        // pulls in @planetscale/database, an optional peer — a static
-        // import here would make every consumer's test run require the
-        // PlanetScale driver just to load the harness.
-        const { ormCreatePlanetScaleDatabase } =
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            require('../orm/database/OrmStandaloneDatabase') as typeof import('../orm/database/OrmStandaloneDatabase');
-        return ormCreatePlanetScaleDatabase({
-            url,
-            entities,
-            databaseName: name,
-        });
+        const filePath = this.runtime.getLocalDatabaseFile(name);
+        if (filePath) {
+            const { ormCreateSQLiteFileDatabase } =
+                // eslint-disable-next-line @typescript-eslint/no-require-imports
+                require('../orm/database/OrmStandaloneSQLiteDatabase') as typeof import('../orm/database/OrmStandaloneSQLiteDatabase');
+            return ormCreateSQLiteFileDatabase({
+                filePath,
+                entities,
+                databaseName: name,
+            });
+        }
+        throw new Error(
+            `Database ${name} has neither a URL (DATABASES) nor a local database file (TEST_LOCAL_DATABASES).`,
+        );
     }
 
     async sendRequest(

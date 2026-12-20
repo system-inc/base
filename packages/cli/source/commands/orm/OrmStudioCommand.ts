@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as fs from 'fs';
-import * as path from 'path';
 import * as yargs from 'yargs';
 
 import { OrmAdapterType } from '@system-inc/base-foundation/orm/database/adapter/OrmAdapterType';
@@ -10,13 +9,9 @@ import {
     isOrmSettingsD1,
     OrmSettings,
 } from '@system-inc/base-foundation/orm/settings/OrmSettings';
-import { miniflareD1SqlitePath } from '../../cloudflare/MiniflareState';
 import { CliArguments } from '../../common/CliHelpers';
-import {
-    BaseWorkerProject,
-    resolvePersistTo,
-} from '../../project/BaseWorkerProject';
-import { WranglerToml } from '../../project/WranglerToml';
+import { BaseWorkerProject } from '../../project/BaseWorkerProject';
+import { localD1Database } from '../../project/LocalD1Database';
 import { ormGetDatabaseName } from './OrmCommand';
 import { getOrmAdapterType } from './OrmCommandHelper';
 import { OrmLocalD1Target, ormRunDrizzleCommand } from './OrmRunDrizzleCommand';
@@ -150,10 +145,8 @@ export class OrmStudioCommand implements yargs.CommandModule {
 
 /**
  * Resolves `--local` to the sqlite file wrangler persists for the worker's
- * D1 binding: `database_id` from wrangler.toml, hashed to miniflare's
- * filename, under the shared `persistTo` root (or the worker's own
- * `.wrangler/state`). Exits with guidance when the database has no local
- * state yet.
+ * D1 binding (see `localD1Database`). Exits with guidance when the database
+ * has no local state yet.
  */
 function resolveLocalD1Target(
     args: yargs.Arguments,
@@ -167,20 +160,16 @@ function resolveLocalD1Target(
         );
     }
 
-    const d1Database = WranglerToml.findD1Database(
+    const { databaseName, sqlitePath } = localD1Database(
+        args,
         workerProject,
         environment,
         dbConfig.binding,
     );
-    const persistTo = resolvePersistTo(args, workerProject.workerFolder);
-    const stateRoot = persistTo
-        ? path.join(persistTo, 'v3')
-        : path.join(workerProject.workerFolder, '.wrangler', 'state', 'v3');
-    const sqlitePath = miniflareD1SqlitePath(stateRoot, d1Database.database_id);
 
     if (!fs.existsSync(sqlitePath)) {
         console.error(
-            `❌ No local state for D1 database '${d1Database.database_name}' (looked for ${sqlitePath}).\n` +
+            `❌ No local state for D1 database '${databaseName}' (looked for ${sqlitePath}).\n` +
                 '   Create it by running the worker (`base develop`) or applying migrations (`base orm migration:run --local`).\n' +
                 '   If it exists elsewhere, pass the matching --persist-to.',
         );
@@ -188,7 +177,7 @@ function resolveLocalD1Target(
     }
 
     console.log(
-        `📂 Browsing LOCAL D1 database '${d1Database.database_name}': ${sqlitePath}`,
+        `📂 Browsing LOCAL D1 database '${databaseName}': ${sqlitePath}`,
     );
     return { sqlitePath };
 }

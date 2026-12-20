@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { findJestConfig } from './TestCommand';
+import { findJestConfig, isLocalTestHost } from './TestCommand';
 
 /**
  * findJestConfig walks up looking for the first jest config it sees.
@@ -87,5 +87,33 @@ describe('findJestConfig', () => {
         fs.writeFileSync(configPath, 'export default {};');
 
         expect(findJestConfig(tmpRoot)).toBe(configPath);
+    });
+});
+
+/**
+ * isLocalTestHost decides whether `base test` hands the tests the worker's
+ * local database files, so a deployed target must never match.
+ */
+describe('isLocalTestHost', () => {
+    test('matches localhost and the host `base develop` serves on', () => {
+        expect(isLocalTestHost('localhost:3011', undefined)).toBe(true);
+        expect(isLocalTestHost('127.0.0.1:8787', undefined)).toBe(true);
+        expect(
+            isLocalTestHost(
+                'api.base-framework.test:3000',
+                'api.base-framework.test',
+            ),
+        ).toBe(true);
+        expect(isLocalTestHost('https://localhost:3011', undefined)).toBe(true);
+    });
+
+    test('does not match a deployed worker or a missing host', () => {
+        expect(
+            isLocalTestHost(
+                'module-test.kamsdev.workers.dev',
+                'localhost.system.inc',
+            ),
+        ).toBe(false);
+        expect(isLocalTestHost(undefined, 'localhost')).toBe(false);
     });
 });

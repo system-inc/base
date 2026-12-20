@@ -29,6 +29,7 @@ let environmentVariables: GenericTrap<IntegrationTestEnvironmentVariables> = {
     ENVIRONMENT: environment.toString(),
     TEST_WORKER_NAME: worker,
     TEST_HOST: process.env.TEST_HOST,
+    TEST_LOCAL_DATABASES: process.env.TEST_LOCAL_DATABASES,
 };
 
 environmentVariables = loadTestEnvFile(

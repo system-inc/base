@@ -5,15 +5,29 @@ import * as fs from 'node:fs';
 import * as nodePath from 'node:path';
 import * as yargs from 'yargs';
 
+import { NamedConfiguration } from '@system-inc/base-common/configuration/NamedConfiguration';
 import { EnvironmentType } from '@system-inc/base-foundation/configuration/Environment';
-import { IntegrationTestEnvironmentVariables } from '@system-inc/base-foundation/test/IntegrationTestEnvironment';
+import { OrmAdapterType } from '@system-inc/base-foundation/orm/database/adapter/OrmAdapterType';
+import {
+    isOrmSettingsD1,
+    OrmSettings,
+} from '@system-inc/base-foundation/orm/settings/OrmSettings';
+import {
+    IntegrationTestEnvironmentVariables,
+    LocalDatabaseEnvironmentVariables,
+} from '@system-inc/base-foundation/test/IntegrationTestEnvironment';
 import { CliArguments, userCwd } from '../common/CliHelpers';
 import { Run } from '../common/Run';
-import { discoverModuleIntegrationTests } from '../modules/ModuleTestDiscovery';
+import {
+    discoverComposedWorkerFolders,
+    discoverModuleIntegrationTests,
+} from '../modules/ModuleTestDiscovery';
 import {
     BaseWorkerProject,
     resetBaseGlobalState,
 } from '../project/BaseWorkerProject';
+import { localD1Database } from '../project/LocalD1Database';
+import { matchesDeployEnvironment } from './workspace/CheckWorker';
 import { getWorkspaceWorkers } from './workspace/WorkspaceCommand';
 
 /**
@@ -118,6 +132,25 @@ async function runAllWorkersIntegrationTests(
     });
 
     for (const worker of workers) {
+        // Outside Development the tests target the deployed worker, so a
+        // worker never deployed to this environment has nothing to test.
+        // Development tests run against `base develop`, whatever the gate.
+        if (environment !== EnvironmentType.Development) {
+            const settingsModule = await BaseWorkerProject.create({
+                ...args,
+                worker,
+            }).loadSettingsModule(environment);
+            resetBaseGlobalState();
+            if (
+                !matchesDeployEnvironment(
+                    settingsModule.settings.deployEnvironment,
+                    environment,
+                    worker,
+                )
+            ) {
+                continue;
+            }
+        }
         console.log(`Running integration tests for worker: ${worker}`);
         await runWorkerIntegrationTests({ ...args, worker }, environment, [
             '--passWithNoTests',
@@ -133,10 +166,11 @@ async function runWorkerIntegrationTests(
 ): Promise<void> {
     const workerName = args.worker as string;
 
+    // Passed to jest as environment variables, so every value is a string.
     const baseTestEnvironment: Pick<
         IntegrationTestEnvironmentVariables,
         'ENVIRONMENT' | 'TEST_WORKER_NAME' | 'TEST_HOST'
-    > = {
+    > & { TEST_LOCAL_DATABASES?: string } = {
         ENVIRONMENT: environment,
         TEST_WORKER_NAME: workerName,
     };
@@ -158,6 +192,11 @@ async function runWorkerIntegrationTests(
     // (foundation modules that ship their own *.integration.test.ts).
     const match: string[] = [
         `${project.workerFolder}/**/*.integration.test.ts`,
+        // A worker whose settings are built from another worker's runs that
+        // worker's tests too (module-test-local runs module-test's).
+        ...discoverComposedWorkerFolders(project.settingsFile).map(
+            (folder) => `${folder}/**/*.integration.test.ts`,
+        ),
     ];
     const moduleTestSetting = settingsModule.settings.moduleTest;
     if (moduleTestSetting) {
@@ -218,6 +257,29 @@ async function runWorkerIntegrationTests(
         process.env.WORKERS_FOLDER = args.workersFolder;
     }
 
+    // Against the worker as `base develop` serves it, tests reach its D1
+    // databases through the sqlite files wrangler keeps locally.
+    const localDatabases = isLocalTestHost(
+        baseTestEnvironment.TEST_HOST,
+        settingsModule.settings.server?.['@default']?.host,
+    )
+        ? findLocalDatabases(
+              args,
+              project,
+              environment,
+              settingsModule.settings.orm ?? {},
+          )
+        : [];
+    if (localDatabases.length > 0) {
+        for (const database of localDatabases) {
+            console.log(
+                `Using local database '${database.name}': ${database.filePath}`,
+            );
+        }
+        baseTestEnvironment.TEST_LOCAL_DATABASES =
+            JSON.stringify(localDatabases);
+    }
+
     const jestArgs: string[] = [
         '--runInBand',
         `--testTimeout=${args.testTimeout ?? 60000}`,
@@ -258,6 +320,62 @@ async function runWorkerIntegrationTests(
         console.error(error);
         process.exit(1);
     }
+}
+
+/**
+ * Whether the test host is the worker running locally: localhost, or the host
+ * its settings give `base develop` (`server['@default']`). Only then are its
+ * local database files the ones it uses.
+ */
+export function isLocalTestHost(
+    testHost: string | undefined,
+    developHost: string | undefined,
+): boolean {
+    if (!testHost) {
+        return false;
+    }
+    const hostname = new URL(
+        /^[a-z]+:\/\//i.test(testHost) ? testHost : `http://${testHost}`,
+    ).hostname;
+    return (
+        hostname === 'localhost' ||
+        hostname === '127.0.0.1' ||
+        hostname === developHost
+    );
+}
+
+/**
+ * The local sqlite files of a worker's D1 databases that exist on disk, by
+ * database name. Databases on other drivers, or with no D1 binding in
+ * wrangler.toml for the environment, have none.
+ */
+function findLocalDatabases(
+    args: yargs.Arguments,
+    project: BaseWorkerProject,
+    environment: string,
+    orm: NamedConfiguration<OrmSettings<OrmAdapterType>>,
+): LocalDatabaseEnvironmentVariables[] {
+    const databases: LocalDatabaseEnvironmentVariables[] = [];
+    for (const [name, settings] of Object.entries(orm)) {
+        if (!settings || !isOrmSettingsD1(settings)) {
+            continue;
+        }
+        let sqlitePath: string;
+        try {
+            ({ sqlitePath } = localD1Database(
+                args,
+                project,
+                environment,
+                settings.binding,
+            ));
+        } catch {
+            continue;
+        }
+        if (fs.existsSync(sqlitePath)) {
+            databases.push({ name, filePath: sqlitePath });
+        }
+    }
+    return databases;
 }
 
 /**

@@ -4,11 +4,11 @@ Transport plumbing for integration tests that run against a **live worker** (sta
 
 ## Pieces
 
-- **`IntegrationTestClient`** — talks to the server under test over its real surfaces: builds GraphQL (`graphql-request`), RPC (`RpcClient` over `FetchRpcClientDriver`), and WebSocket (`ws`) clients against the configured host, manages a cookie jar across requests, and exposes the Orm database (`getOrmDatabase()`) for DB assertions. URL helpers target `/graphql` and `/__rpc`. HTTP/GraphQL fetches retry on **transport** failures only (`ECONNRESET`-class errors — never on an HTTP response, however bad the status, so real failures stay visible; every retry is logged). Set `TEST_DISABLE_HTTP_KEEP_ALIVE=true` to send `Connection: close` per request — sidesteps the undici keep-alive race against a locally booted workerd.
+- **`IntegrationTestClient`** — talks to the server under test over its real surfaces: builds GraphQL (`graphql-request`), RPC (`RpcClient` over `FetchRpcClientDriver`), and WebSocket (`ws`) clients against the configured host, manages a cookie jar across requests, and exposes the Orm database (`getOrmDatabase()`) for DB assertions: the database's `DATABASES` URL (PlanetScale) when configured, else the local sqlite file `base test` found for a D1 worker under `base develop` (`TEST_LOCAL_DATABASES`, opened through `orm/database/OrmStandaloneSQLiteDatabase`). URL helpers target `/graphql` and `/__rpc`. HTTP/GraphQL fetches retry on **transport** failures only (`ECONNRESET`-class errors — never on an HTTP response, however bad the status, so real failures stay visible; every retry is logged). Set `TEST_DISABLE_HTTP_KEEP_ALIVE=true` to send `Connection: close` per request — sidesteps the undici keep-alive race against a locally booted workerd.
 - **`IntegrationTestEnvironment`** — the runtime config (e.g. `host`) the client builds against.
 - **`IntegrationTestGraphQL`** — GraphQL test helpers.
 - **`IntegrationTestIds`** — stable id helpers for fixtures.
-- **`JestSetup`** — Jest setup hooks.
+- **`JestSetup`** — Jest setup hooks: layers the `test.env.toml` files and the CLI's variables (`TEST_HOST`, `TEST_LOCAL_DATABASES`) into the `IntegrationTestEnvironment`.
 
 ## How it runs
 
