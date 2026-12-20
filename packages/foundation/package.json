@@ -21,6 +21,7 @@
     ],
     "exports": {
         "./*": {
+            "@system-inc/source": "./source/*.ts",
             "types": "./dist/*.d.ts",
             "default": "./source/*.ts"
         },
