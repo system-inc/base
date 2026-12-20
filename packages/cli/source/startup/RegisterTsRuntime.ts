@@ -153,6 +153,16 @@ require('ts-node').register({
     compilerOptions: {
         module: 'commonjs',
         moduleResolution: 'node',
+        // ts-node merges these options over the consumer's tsconfig.json, so
+        // options that only `node16`/`nodenext`/`bundler` resolution accepts
+        // would come along and fail every load with TS5098 under the `node`
+        // resolution forced above: a workspace that sets `customConditions`
+        // (to type-check against framework source, say) could not run the
+        // CLI at all. They mean nothing to CommonJS `require`, so clear them.
+        // `undefined` removes an option; an empty array would still trip it.
+        customConditions: undefined,
+        resolvePackageJsonExports: undefined,
+        resolvePackageJsonImports: undefined,
         // node10 resolution is what the extensionless CommonJS `require` path
         // needs, but TS 6.x flags it as a hard deprecation error (removed in
         // 7.0). Silence it only where it applies: TS 6+ accepts this value; TS
