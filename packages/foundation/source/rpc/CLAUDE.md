@@ -40,6 +40,10 @@ The caller's identity is `RequestContext.routing` (`BaseRequestContext.resolveRo
 
 A `'websocket'` caller reaches `@WebSocketRpc()` procedures and `'public'` ones — never `'internal'`, whoever relays it. `@WebSocketRpc()` procedures accept nothing else (HTTP callers get `NOT_ALLOWED`), and a relayed call must come from a worker on `allowedWorkers`. `RpcCall.meta` (the relayed socket's `WebSocketInfo`) is adopted only from such an allowed relay; from anyone else it's ignored, since a body field would let the caller claim any socket's identity and context.
 
+## Lists (`pagination/`)
+
+A list procedure takes a `PageRequest` and returns `{ <items>, pagination: PaginationJson }`; both types are in [`base-common/pagination`](../../../common/CLAUDE.md), strict JSON a contract can import. `PageRequestInput` is the validated input class to extend, `rpcPagination(request)` turns it into the find's `OrmPaginationInput` (default page size when omitted), and `paginationJson(page)` builds the response's pagination through `buildPagination`, so every RPC list counts pages from 1 and sets its cursors whatever the query assembled.
+
 ## Client: calling another worker's service
 
 ```ts
