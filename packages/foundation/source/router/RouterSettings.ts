@@ -4,7 +4,11 @@
 import { NamedConfiguration } from '@system-inc/base-common/configuration/NamedConfiguration';
 
 export type AllowedOrigin =
-    boolean | string | string[] | RegExp | ((origin: string) => string | void);
+    | boolean
+    | string
+    | string[]
+    | RegExp
+    | ((origin: string) => string | void);
 
 export interface RouterCorsSettings {
     /**
