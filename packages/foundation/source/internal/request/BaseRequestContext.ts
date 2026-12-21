@@ -292,7 +292,8 @@ export class BaseRequestContext<
      * caller, whose forwarding headers are ignored.
      */
     private forwardedClient():
-        { ipAddress?: string; country?: string } | undefined {
+        | { ipAddress?: string; country?: string }
+        | undefined {
         const routing = this.routing;
         if (
             routing.originType !== 'internal' ||
