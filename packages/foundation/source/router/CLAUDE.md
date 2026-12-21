@@ -36,7 +36,7 @@ List the service class in a module's (or the worker's) `services` — its `@Http
 The app-facing, **read-only** projection of the request — obtained via `@InjectRequestContext()` and usable identically across HTTP routes, RPC handlers, and GraphQL resolvers. It deliberately does _not_ expose the raw `Request` body/stream (to avoid accidental double-reads / leaks). It carries:
 
 - request metadata — `requestId`, `url`, `method`, `route`, `headers`;
-- caller info — `RequestOrigin` (parsed `Accept-Language` → language preferences, plus timezone and geo `city`/`region`/`country`/`lat`/`long`, sourced from the platform delegate's request properties, i.e. Cloudflare's `cf`);
+- caller info — `RequestOrigin` (parsed `Accept-Language` → language preferences, plus timezone and geo `city`/`region`/`country`/`lat`/`long`, sourced from the platform delegate's request properties, i.e. Cloudflare's `cf`) and `ipAddress` (Cloudflare's `CF-Connecting-IP`). A bound worker that calls on a visitor's behalf (a website calling its API from its server) can name the visitor instead, in `base-forwarded-ip` and `base-forwarded-country`: they replace `ipAddress` and `origin.country` only when routing is `internal` and the calling worker is in `RouterSettings.forwardedClientWorkers`, and are ignored otherwise (`BaseRequestContext.forwardedClient`);
 - capabilities — the DI `container`, the `BaseEventBus`, `DeferredActions`, and a `ResponseWriter` (`setCookie` / `appendHeader`) for influencing the outgoing response from inside a handler;
 - `handler` (`BaseHandler`) — set once the dispatcher resolves the target method (so handler middleware and deferred actions can see what's running);
 - a **typed extension bag** — `get`/`set`/`require` keyed by `RequestContextKey` (a branded `TypedKey`), where modules stash per-request values (device id, session, account) without colliding. `@InjectRequestContext(SomeKey)` extracts one of these directly.
@@ -68,7 +68,7 @@ Built on `itty-router`. Lifecycle: `createRoute(...)` is called during `Base.ini
 
 ## Settings & helpers
 
-- `router/RouterSettings.ts` — CORS (`preflight`, `allowedOrigins`, `allowedMethods`, `allowedHeaders`, `exposedHeaders`, `allowCredentials`, `maxAge`), plus path `rewrite` rules (applied in `Base.handleRequest`) and the base `route`.
+- `router/RouterSettings.ts` — CORS (`preflight`, `allowedOrigins`, `allowedMethods`, `allowedHeaders`, `exposedHeaders`, `allowCredentials`, `maxAge`), plus path `rewrite` rules (applied in `Base.handleRequest`), the base `route`, and `forwardedClientWorkers` (bound workers trusted to forward their visitor's IP and country).
 - `http/` — `Headers.ts` and `HttpResponses.ts` (response construction helpers). Lower-level HTTP constants (methods, status, cookies, media types) live in [`base-common/http`](../../../common/CLAUDE.md).
 
 ## See also

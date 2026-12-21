@@ -20,3 +20,15 @@ export const CF_HEADER_IP_ADDRESS = 'cf-connecting-ip';
 export const BASE_HEADER_REQUEST_ID = 'base-request-id';
 export const BASE_HEADER_WEB_SOCKET_ID = 'base-websocket-id';
 export const BASE_HEADER_WEB_SOCKET_FETCH = 'base-websocket-fetch';
+
+/**
+ * The visitor's IP address, sent by a bound worker that calls on a
+ * visitor's behalf (`RouterSettings.forwardedClientWorkers`).
+ */
+export const BASE_HEADER_FORWARDED_IP_ADDRESS = 'base-forwarded-ip';
+
+/**
+ * The visitor's country (ISO 3166-1 alpha-2), sent with
+ * `BASE_HEADER_FORWARDED_IP_ADDRESS`.
+ */
+export const BASE_HEADER_FORWARDED_COUNTRY = 'base-forwarded-country';
