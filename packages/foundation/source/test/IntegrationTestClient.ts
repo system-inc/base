@@ -90,52 +90,57 @@ export class IntegrationTestClient {
         return new WebSocket(wsUrl);
     }
 
-    getGqlClient(): GraphQLClient {
-        // Custom fetch wraps the global fetch with cookie-jar plumbing —
-        // injects accumulated cookies on outgoing requests, captures any
-        // Set-Cookie headers on responses. Mirrors what `sendRequest` does
-        // for plain HTTP so the GraphQL + REST paths share one cookie store.
-        const fetchWithCookies: typeof fetch = async (input, init) => {
-            const headers = new Headers(init?.headers);
-            const cookieString = this.getCookieString();
-            if (cookieString.length > 0) {
-                headers.set('cookie', cookieString);
-            }
-            applyConnectionCloseForLocalWorker(headers);
-            const response = await fetchWithTransportRetries(input, {
-                ...init,
-                headers,
-            });
-            const setCookieHeader = response.headers.get(
-                HTTP_HEADER_SET_COOKIE,
-            );
-            if (setCookieHeader) {
-                const cookies = parseSetCookie(setCookieHeader);
-                for (const [name, value] of Object.entries(cookies)) {
-                    if (value !== undefined) {
-                        this.cookieJar[name] = value;
-                    }
+    /**
+     * The global fetch with cookie-jar plumbing: injects the accumulated
+     * cookies on outgoing requests and captures any Set-Cookie headers on
+     * responses, so GraphQL, RPC and plain HTTP share one cookie store, as a
+     * browser's requests do.
+     */
+    private readonly fetchWithCookies: typeof fetch = async (input, init) => {
+        const headers = new Headers(init?.headers);
+        const cookieString = this.getCookieString();
+        if (cookieString.length > 0) {
+            headers.set('cookie', cookieString);
+        }
+        applyConnectionCloseForLocalWorker(headers);
+        const response = await fetchWithTransportRetries(input, {
+            ...init,
+            headers,
+        });
+        const setCookieHeader = response.headers.get(HTTP_HEADER_SET_COOKIE);
+        if (setCookieHeader) {
+            const cookies = parseSetCookie(setCookieHeader);
+            for (const [name, value] of Object.entries(cookies)) {
+                if (value !== undefined) {
+                    this.cookieJar[name] = value;
                 }
             }
-            return response;
-        };
+        }
+        return response;
+    };
 
+    getGqlClient(): GraphQLClient {
         return new GraphQLClient(this.testGqlUrl(), {
-            fetch: fetchWithCookies,
+            fetch: this.fetchWithCookies,
             credentials: 'include',
         });
     }
 
+    /**
+     * A typed RPC client for the worker under test. It shares the cookie jar
+     * with the GraphQL client: a session started over either carries to the
+     * other, and cookies an RPC response sets (an authentication, a
+     * refreshed session) are kept for the next call.
+     */
     getRemoteProcedureClient<
         RpcInterface extends object,
     >(): RpcClient<RpcInterface> {
-        const rpcClient = new RpcClient<RpcInterface>(
-            new FetchRpcClientDriver(this.runtime.host),
-            {
-                cookies: this.cookieJar,
-            },
+        return new RpcClient<RpcInterface>(
+            new CookieJarRpcClientDriver(
+                this.runtime.host,
+                this.fetchWithCookies,
+            ),
         );
-        return rpcClient;
     }
 
     /**
@@ -352,4 +357,21 @@ export function parseSetCookie<
         }
     }
     return result as Partial<T>;
+}
+
+/**
+ * A fetch RPC driver that sends through the test client's cookie-jar fetch
+ * instead of the global one.
+ */
+class CookieJarRpcClientDriver extends FetchRpcClientDriver {
+    constructor(
+        host: string,
+        private readonly fetchWithCookies: typeof fetch,
+    ) {
+        super(host);
+    }
+
+    override sendRequest(request: RequestInit): Promise<Response> {
+        return this.fetchWithCookies(this.serviceUrl, request);
+    }
 }
