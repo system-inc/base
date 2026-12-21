@@ -68,6 +68,7 @@ import { OrmTransaction } from '../../transaction/OrmTransaction';
 import { OrmAdapter } from '../OrmAdapter';
 import { OrmAdapterType } from '../OrmAdapterType';
 import { OrmDatabaseType } from '../OrmDatabaseType';
+import { startsWithCondition } from './StartsWithCondition';
 import { DrizzleTableLike, DrizzleTableQuery } from './types/DrizzleTableLike';
 
 /**
@@ -1250,6 +1251,12 @@ export abstract class DrizzleAdapterBase implements OrmAdapter {
                 return sql`${columnRef} LIKE ${filter.pattern}`;
             case 'notLike':
                 return sql`${columnRef} NOT LIKE ${filter.pattern}`;
+            case 'startsWith':
+                return startsWithCondition(
+                    columnRef,
+                    filter.prefix,
+                    this.databaseType.dialect,
+                );
             case 'isNull':
                 return sql`${columnRef} IS NULL`;
             case 'isNotNull':
@@ -1561,6 +1568,12 @@ export abstract class DrizzleAdapterBase implements OrmAdapter {
                     return like(column, filter.pattern);
                 case 'notLike':
                     return notLike(column, filter.pattern);
+                case 'startsWith':
+                    return startsWithCondition(
+                        column,
+                        filter.prefix,
+                        this.databaseType.dialect,
+                    );
                 case 'isNull':
                     return isNull(column);
                 case 'isNotNull':

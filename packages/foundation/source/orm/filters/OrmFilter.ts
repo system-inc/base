@@ -26,6 +26,7 @@ import { OrmNotFilter } from './OrmNotFilter';
 import { OrmNotInArrayFilter } from './OrmNotInArrayFilter';
 import { OrmNotLikeFilter } from './OrmNotLikeFilter';
 import { OrmOrFilter } from './OrmOrFilter';
+import { OrmStartsWithFilter } from './OrmStartsWithFilter';
 
 /**
  * Union type of all filter operators
@@ -44,6 +45,7 @@ export type OrmFilter<T = any> =
     | OrmNotBetweenFilter<T>
     | OrmLikeFilter
     | OrmNotLikeFilter
+    | OrmStartsWithFilter
     | OrmIsNullFilter
     | OrmIsNotNullFilter
     | OrmExistsFilter
@@ -73,6 +75,7 @@ export function isOrmFilter(value: any): value is OrmFilter {
         'notBetween',
         'like',
         'notLike',
+        'startsWith',
         'isNull',
         'isNotNull',
         'exists',
