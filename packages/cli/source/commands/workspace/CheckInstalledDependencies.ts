@@ -37,6 +37,7 @@ interface PackageLock {
  *
  * If `package-lock.json` is absent (e.g. the project intentionally doesn't
  * track it), this is a no-op with a warning — `npm install` will create one.
+ * So is a `node_modules` npm did not install (no `.package-lock.json` in it).
  */
 export function checkInstalledDependencies(workspaceRoot: string): void {
     const packageJsonPath = path.join(workspaceRoot, 'package.json');
@@ -61,6 +62,17 @@ export function checkInstalledDependencies(workspaceRoot: string): void {
             `[deps] No node_modules directory found at ${workspaceRoot}. Run 'npm install'.`,
         );
         process.exit(1);
+    }
+
+    // npm writes this hidden lockfile whenever it installs. Without it,
+    // another package manager (pnpm, yarn, bun) laid out node_modules, as in
+    // a workspace that includes this one, so package-lock.json does not
+    // describe what is installed.
+    if (!fs.existsSync(path.join(nodeModulesPath, '.package-lock.json'))) {
+        console.warn(
+            `[deps] node_modules at ${workspaceRoot} was not installed by npm; skipping the package-lock.json check.`,
+        );
+        return;
     }
 
     const packageJson: PackageJson = readJson(packageJsonPath);
