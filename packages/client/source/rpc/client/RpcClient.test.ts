@@ -1,8 +1,10 @@
 // Copyright 2026 System, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { Logger } from '@system-inc/base-common/logging/Logger';
 import { HttpError } from '../../error/HttpError';
-import { defaultIsRetryable } from './RpcClient';
+import { RpcClientDriver } from './driver/RpcClientDriver';
+import { defaultIsRetryable, RpcClient } from './RpcClient';
 
 describe('defaultIsRetryable', () => {
     it('retries on 502/503 HttpError (which exposes statusCode, not status)', () => {
@@ -55,5 +57,34 @@ describe('defaultIsRetryable', () => {
         expect(defaultIsRetryable(new Error('boom'))).toBe(false);
         expect(defaultIsRetryable(null)).toBe(false);
         expect(defaultIsRetryable(undefined)).toBe(false);
+    });
+});
+
+describe('RpcClient failures', () => {
+    class RefusingDriver extends RpcClientDriver {
+        requests = 0;
+
+        async sendRequest(): Promise<Response> {
+            this.requests++;
+            throw new HttpError(403, 'Forbidden');
+        }
+    }
+
+    it('makes one attempt at a refusal and logs the count it made', async () => {
+        const driver = new RefusingDriver();
+        const error = jest
+            .spyOn(Logger, 'error')
+            .mockImplementation(() => undefined);
+
+        await expect(
+            new RpcClient<{ doThing(): Promise<void> }>(driver)
+                .call()
+                .doThing(),
+        ).rejects.toBeInstanceOf(HttpError);
+
+        expect(driver.requests).toBe(1);
+        // Logger.error(category, format, procedure, attempts, error)
+        expect(error.mock.calls[0][3]).toBe(1);
+        error.mockRestore();
     });
 });

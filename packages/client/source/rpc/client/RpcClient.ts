@@ -135,7 +135,9 @@ export class RpcClient<RpcInterface extends object> {
         const request = this.driver.buildRequest(rpc, requestOptions);
 
         let lastError: unknown;
+        let attempts = 0;
         for (let attempt = 1; attempt <= retryConfig.maxAttempts; attempt++) {
+            attempts = attempt;
             try {
                 const response = await this.driver.sendRequest(request);
                 return await this.driver.handleResponse(rpc, response);
@@ -170,9 +172,9 @@ export class RpcClient<RpcInterface extends object> {
 
         Logger.error(
             LogCategory.Rpc,
-            'RPC %s failed after %d attempts. %s',
+            'RPC %s failed after %d attempt(s). %s',
             procedureName,
-            retryConfig.maxAttempts,
+            attempts,
             lastError,
         );
         throw lastError;
