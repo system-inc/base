@@ -14,6 +14,7 @@ import { ArgumentValidationError } from '../error/ArgumentValidationError';
 import { GqlContext } from '../internal/graphql/GqlContext';
 import { GqlMiddleware } from '../internal/graphql/GqlMiddleware';
 import { validate } from '../validation/ValidationEngine';
+import { gqlScalarsMap } from './GqlScalarsMap';
 
 /**
  * Build a GraphQL schema from a {@link GqlConfiguration}.
@@ -64,5 +65,6 @@ export async function gqlBuildSchema(
         // We only allow one global middleware and it's the one we provide.
         globalMiddlewares: [GqlMiddleware],
         directives: config.directives,
+        scalarsMap: gqlScalarsMap,
     });
 }
