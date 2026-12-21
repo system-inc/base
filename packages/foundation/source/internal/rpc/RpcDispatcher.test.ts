@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { RpcCall } from '@system-inc/base-common/rpc/protocol/RpcCall';
-import { RPC_ERROR_CODE_NOT_ALLOWED } from '@system-inc/base-common/rpc/protocol/RpcErrorCode';
+import {
+    RPC_ERROR_CODE_INTERNAL_ERROR,
+    RPC_ERROR_CODE_NOT_ALLOWED,
+    RPC_ERROR_CODE_NOT_FOUND,
+    RPC_ERROR_CODE_REJECTED,
+    RPC_ERROR_CODE_VALIDATION_ERROR,
+} from '@system-inc/base-common/rpc/protocol/RpcErrorCode';
 import {
     isRpcFailureResponse,
     isRpcSuccessResponse,
@@ -135,6 +141,26 @@ class ThrowingService {
     modeled(): string {
         throw HttpErrors.forbidden({ message: 'nope' });
     }
+
+    missing(): string {
+        throw HttpErrors.notFound({ errorCode: 'NOT_FOUND' });
+    }
+
+    signedOut(): string {
+        throw HttpErrors.unauthorized();
+    }
+
+    malformed(): string {
+        throw HttpErrors.badRequest();
+    }
+
+    invalid(): string {
+        throw HttpErrors.unprocessableEntity();
+    }
+
+    taken(): string {
+        throw HttpErrors.conflict({ errorCode: 'ALREADY_EXISTS' });
+    }
 }
 
 describe('RpcDispatcher defers Base.UnhandledException', () => {
@@ -214,6 +240,26 @@ describe('RpcDispatcher defers Base.UnhandledException', () => {
         expect(isRpcFailureResponse(await result)).toBe(true);
         expect(deferred).toEqual([]);
     });
+
+    it.each([
+        ['missing', RPC_ERROR_CODE_NOT_FOUND, 404],
+        ['modeled', RPC_ERROR_CODE_NOT_ALLOWED, 403],
+        ['signedOut', RPC_ERROR_CODE_NOT_ALLOWED, 401],
+        ['malformed', RPC_ERROR_CODE_VALIDATION_ERROR, 400],
+        ['invalid', RPC_ERROR_CODE_VALIDATION_ERROR, 422],
+        ['taken', RPC_ERROR_CODE_REJECTED, 409],
+        ['unmodeled', RPC_ERROR_CODE_INTERNAL_ERROR, 500],
+    ])(
+        'answers %s with %s, keeping the status in the cause',
+        async (procedure, code, statusCode) => {
+            const failure = (await runProcedure(procedure).result) as {
+                error: { code: string; cause?: { statusCode?: number } };
+            };
+
+            expect(failure.error.code).toBe(code);
+            expect(failure.error.cause?.statusCode).toBe(statusCode);
+        },
+    );
 });
 
 describe('RpcDispatcher visibility precedence', () => {

@@ -14,7 +14,10 @@ import {
 import {
     RPC_ERROR_CODE_INTERNAL_ERROR,
     RPC_ERROR_CODE_NOT_ALLOWED,
+    RPC_ERROR_CODE_NOT_FOUND,
+    RPC_ERROR_CODE_REJECTED,
     RPC_ERROR_CODE_VALIDATION_ERROR,
+    RpcErrorCode,
 } from '@system-inc/base-common/rpc/protocol/RpcErrorCode';
 import {
     isRpcFailureResponse,
@@ -441,7 +444,7 @@ export class RpcDispatcher {
             }
             return rpcError(
                 rpc,
-                RPC_ERROR_CODE_INTERNAL_ERROR,
+                rpcErrorCodeForStatus(safe.statusCode),
                 safe.message,
                 this.errorDetailFor(request, safe),
             );
@@ -527,4 +530,25 @@ export class RpcDispatcher {
         Logger.warn(LogCategory.Rpc, message);
         return rpcError(rpc, RPC_ERROR_CODE_VALIDATION_ERROR, message);
     }
+}
+
+/**
+ * The RPC error code for an error a procedure threw, from its HTTP status:
+ * the code says what kind of failure it was, and the failure's `cause`
+ * carries the status and the application's error code.
+ */
+function rpcErrorCodeForStatus(statusCode: number): RpcErrorCode {
+    switch (statusCode) {
+        case 400:
+        case 422:
+            return RPC_ERROR_CODE_VALIDATION_ERROR;
+        case 401:
+        case 403:
+            return RPC_ERROR_CODE_NOT_ALLOWED;
+        case 404:
+            return RPC_ERROR_CODE_NOT_FOUND;
+    }
+    return statusCode >= 400 && statusCode < 500
+        ? RPC_ERROR_CODE_REJECTED
+        : RPC_ERROR_CODE_INTERNAL_ERROR;
 }

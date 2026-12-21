@@ -67,8 +67,9 @@ try {
 }
 ```
 
-Two details worth knowing:
+Three details worth knowing:
 
+- **An error the handler throws keeps its kind.** A modeled HTTP error maps to the code for its status: 404 to `RPC_ERROR_CODE_NOT_FOUND`, 401 and 403 to `RPC_ERROR_CODE_NOT_ALLOWED`, 400 and 422 to `RPC_ERROR_CODE_VALIDATION_ERROR`, any other 4xx (a conflict, a rate limit) to `RPC_ERROR_CODE_REJECTED`. `error.cause` carries the status and the application's `errorCode` (for example `ALREADY_EXISTS`) when you need the exact reason.
 - **Unexpected server errors arrive masked.** A handler that throws an unknown error surfaces to the client as `RPC_ERROR_CODE_INTERNAL_ERROR` with `'Internal server error'` — internals are logged server-side, never leaked to callers. Error detail sent to a browser never includes a stack trace; only a bound worker calling over a service binding gets the full error record.
 - **Need the envelope?** `client.callProcedure('getNote', [id], options)` skips the proxy and returns the full response (`status`, call `id`, `durationMs`, and the underlying `http` status) useful for instrumentation.
 
