@@ -9,7 +9,7 @@ The single source of truth for the RPC wire format, shared by **both** sides so 
 - **`RpcResponse`** (`type: 'response'`) — `status: 'success' | 'failure'`, optional server `durationMs`. Narrowed to:
     - **`RpcSuccess<TResult>`** — `status: 'success'` + `result`.
     - **`RpcFailure`** — `status: 'failure'` + error info (a `BaseErrorData`) + an `RpcErrorCode`.
-- **`RpcErrorCode`** — the closed set: `NOT_FOUND`, `NOT_ALLOWED`, `MALFORMED_RESPONSE`, `VALIDATION_ERROR`, `INTERNAL_ERROR`.
+- **`RpcErrorCode`** — the closed set: `NOT_FOUND`, `NOT_ALLOWED`, `MALFORMED_RESPONSE`, `VALIDATION_ERROR`, `REJECTED` (any other 4xx: conflict, rate limit, …), `INTERNAL_ERROR`.
 - **`DefaultRpcEndpoint`** — `'/__rpc'`, the default route both sides use.
 
 ## Transport
