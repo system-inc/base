@@ -16,9 +16,15 @@ export class RequestOrigin {
     readonly latitude: string | undefined;
     readonly longitude: string | undefined;
 
+    /**
+     * @param forwardedCountry The country a trusted bound worker forwarded
+     * for its visitor (`RouterSettings.forwardedClientWorkers`); it replaces
+     * the platform's, which describes the bound worker.
+     */
     constructor(
         request: Request,
         platformDelegate: BaseWorkerPlatformDelegate,
+        forwardedCountry?: string,
     ) {
         this.acceptLanguageHeader =
             request.headers.get(HTTP_HEADER_ACCEPT_LANGUAGE) ?? undefined;
@@ -42,6 +48,9 @@ export class RequestOrigin {
                 this.latitude = cfRequestProperties.latitude;
                 this.longitude = cfRequestProperties.longitude;
             }
+        }
+        if (forwardedCountry) {
+            this.country = forwardedCountry;
         }
     }
 

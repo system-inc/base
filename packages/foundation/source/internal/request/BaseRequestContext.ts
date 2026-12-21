@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+    BASE_HEADER_FORWARDED_COUNTRY,
+    BASE_HEADER_FORWARDED_IP_ADDRESS,
     BASE_HEADER_WEB_SOCKET_FETCH,
     HTTP_HEADER_USER_AGENT,
 } from '@system-inc/base-common/http/HttpHeaders';
@@ -259,17 +261,6 @@ export class BaseRequestContext<
             args.request,
         );
 
-        // Caller
-        this.userAgent =
-            args.request.headers.get(HTTP_HEADER_USER_AGENT) ??
-            UNKNOWN_USER_AGENT;
-        this.ipAddress = args.platformDelegate.getRequestIpAddress(
-            args.request,
-        );
-
-        // Geo / Locale
-        this.origin = new RequestOrigin(args.request, args.platformDelegate);
-
         // Services
         this.configuration = args.configuration;
         this.container = args.container;
@@ -277,6 +268,47 @@ export class BaseRequestContext<
 
         // Routing
         this.fromWebSocket = args.fromWebSocket ?? false;
+
+        // Caller
+        const forwarded = this.forwardedClient();
+        this.userAgent =
+            args.request.headers.get(HTTP_HEADER_USER_AGENT) ??
+            UNKNOWN_USER_AGENT;
+        this.ipAddress =
+            forwarded?.ipAddress ??
+            args.platformDelegate.getRequestIpAddress(args.request);
+
+        // Geo / Locale
+        this.origin = new RequestOrigin(
+            args.request,
+            args.platformDelegate,
+            forwarded?.country,
+        );
+    }
+
+    /**
+     * The visitor a trusted bound worker named for this call
+     * (`RouterSettings.forwardedClientWorkers`), or undefined for any other
+     * caller, whose forwarding headers are ignored.
+     */
+    private forwardedClient():
+        { ipAddress?: string; country?: string } | undefined {
+        const routing = this.routing;
+        if (
+            routing.originType !== 'internal' ||
+            routing.origin === undefined ||
+            !this.configuration.router.forwardedClientWorkers?.includes(
+                routing.origin,
+            )
+        ) {
+            return undefined;
+        }
+        return {
+            ipAddress:
+                this.headers.get(BASE_HEADER_FORWARDED_IP_ADDRESS) || undefined,
+            country:
+                this.headers.get(BASE_HEADER_FORWARDED_COUNTRY) || undefined,
+        };
     }
 
     /**
