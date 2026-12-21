@@ -19,6 +19,7 @@ import {
 import { DecoratorRegistry } from '@system-inc/base-common/decorator/DecoratorRegistry';
 import { Constructor } from '@system-inc/base-common/type/Constructor';
 import { GqlResolverDecoratorName } from '@system-inc/base-foundation/graphql/decorators/GqlResolver';
+import { gqlScalarsMap } from '@system-inc/base-foundation/graphql/GqlScalarsMap';
 import {
     findValidationTargetByName,
     getValidationRules,
@@ -229,6 +230,7 @@ async function generateModuleGraphQLSchema(
 ): Promise<void> {
     const generatedSchema = await buildSchema({
         resolvers: resolvers as NonEmptyArray<Constructor<object>>,
+        scalarsMap: gqlScalarsMap,
     });
 
     const schema = printSchemaWithDirectives(

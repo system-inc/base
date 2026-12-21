@@ -12,6 +12,7 @@ import { OrmPrimaryAutoColumn } from '../../orm/decorators/OrmPrimaryAutoColumn'
 import { OrmTable } from '../../orm/decorators/OrmTable';
 import { OrmTrackingEntity } from '../../orm/entity/OrmTrackingEntity';
 import { OrmPaginationInput } from '../../orm/OrmPaginationInput';
+import { gqlScalarsMap } from '../GqlScalarsMap';
 import { PaginationInput } from '../PaginationInput';
 import { GqlArgument } from './GqlArgument';
 import { GqlQuery } from './GqlQuery';
@@ -85,6 +86,7 @@ describe('@PaginationInputFor', () => {
             const schema = await buildSchema({
                 resolvers: [PifResolver],
                 emitSchemaFile: false,
+                scalarsMap: gqlScalarsMap,
                 authMode: 'error',
             });
             sdl = printSchema(schema);
@@ -170,6 +172,7 @@ describe('@PaginationInputFor', () => {
             const schema = await buildSchema({
                 resolvers: [PifVirtualResolver],
                 emitSchemaFile: false,
+                scalarsMap: gqlScalarsMap,
                 authMode: 'error',
             });
             const virtualSdl = printSchema(schema);
