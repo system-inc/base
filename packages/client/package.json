@@ -1,6 +1,6 @@
 {
     "name": "@system-inc/base-client",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "RPC and HTTP error client for browsers and Cloudflare Workers",
     "keywords": [
         "rpc",
@@ -35,7 +35,7 @@
         "test": "jest --config ../../jest.config.js packages/client"
     },
     "dependencies": {
-        "@system-inc/base-common": "1.2.0"
+        "@system-inc/base-common": "1.3.0"
     },
     "publishConfig": {
         "access": "public"
