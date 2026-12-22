@@ -7,6 +7,89 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **RPC: shared list shapes.** base-common's `pagination/` has `PageRequest`
+  and `PaginationJson`, strict JSON a contract can import; foundation's
+  `rpc/pagination/` has `PageRequestInput` (the validated input to extend),
+  `rpcPagination(request)` for the find and `paginationJson(page)` for the
+  response. Every RPC list then counts pages from 1 and sets its
+  next/previous cursors the same way.
+- **RPC: `RpcImplementation<Contract>`.** A service implementing a shared
+  contract declares `implements RpcImplementation<Contract>` to keep the
+  contract's parameters and results checked while taking the parameters the
+  dispatcher injects (`@InjectRequestContext`) after them as required;
+  `implements Contract` forced them optional.
+- **RPC: a `REJECTED` error code** for a 4xx that is neither bad input nor
+  an access denial (a conflict, a rate limit).
+- **ORM: `startsWith(prefix)`.** A literal prefix match of any length: a
+  range on SQLite (no `LIKE`, so D1's 50-byte pattern limit doesn't apply,
+  and the prefix's `_` and `%` are not wildcards), an escaped `LIKE` on
+  MySQL. Use it instead of `like('prefix%')`.
+- **Router: `router.forwardedClientWorkers`.** A worker can name the bound
+  workers it trusts to report the visitor they call for, in the
+  `base-forwarded-ip` and `base-forwarded-country` headers; those become
+  the request's `ipAddress` and `origin.country`. They are read only over
+  internal routing from a listed worker (a service binding, which a client
+  cannot forge) and ignored everywhere else, so a website calling its API
+  from its own server keeps per-visitor rate limits and country checks.
+- **CLI: `base test` against a local worker on D1.** With the test host the
+  worker under `base develop`, `base test` hands tests the local sqlite
+  file of each D1 binding (`TEST_LOCAL_DATABASES`), which
+  `IntegrationTestClient.getOrmDatabase` opens when no `DATABASES` URL is
+  set. A worker built from another worker's settings runs that worker's
+  tests too, and `base test --all-workers` outside Development skips
+  workers whose `deployEnvironment` excludes it, as `deploy` does.
+- **A `@system-inc/source` export condition** on base-client, base-common
+  and base-foundation, naming the same source file as `default`. A
+  workspace setting TypeScript's `customConditions` to it type-checks
+  against Base's source instead of the built `dist/*.d.ts`.
+
+### Changed
+
+- **RPC: a thrown error gets the code for its HTTP status.** Every error a
+  procedure threw reached the caller as `INTERNAL_ERROR`. The code now
+  follows the status: 404 `NOT_FOUND`, 401/403 `NOT_ALLOWED`, 400/422
+  `VALIDATION_ERROR`, other 4xx `REJECTED`, 5xx and unmodeled errors
+  `INTERNAL_ERROR`. The response is still HTTP 200 with the failure in
+  the body.
+
+    **Migration:** a client that treated `INTERNAL_ERROR` as "any failure",
+    or told failures apart by `cause.statusCode`, should check the code.
+
+- **GraphQL: `GqlInteger`, `GqlBigInteger`, `GqlJson` and `GqlJsonObject`
+  are stand-ins.** They were the scalars themselves, so any class using
+  them pulled `graphql` into the bundle even in a worker serving no
+  GraphQL. They are now marker classes that `gqlScalarsMap` maps to the
+  real scalars when a schema is built (`gqlBuildSchema` and the CLI pass
+  it). Generated schemas are unchanged, and an RPC-only worker no longer
+  bundles `graphql`.
+
+    **Migration:** only code that used them directly as `GraphQLScalarType`
+    values, outside decorators, is affected: build its schema with
+    `gqlScalarsMap`, or import the scalar from its library.
+
+### Fixed
+
+- **CLI: `INIT_CWD` is trusted only inside the package directory.** Run
+  from a workspace root (`pnpm --filter ./api run base develop …`), the
+  CLI looked for workers in the root instead of the package running the
+  script.
+- **CLI: settings load in workspaces using bundler-only TypeScript
+  options.** A `tsconfig.json` setting `customConditions`,
+  `resolvePackageJsonExports` or `resolvePackageJsonImports` made every
+  settings load fail with TS5098; the CLI's ts-node now clears them.
+- **CLI: `base check` no longer reports a pnpm install as lockfile drift.**
+  Without npm's `node_modules/.package-lock.json`, the npm lockfile check
+  warns and skips.
+- **Foundation type-checks from source under `isolatedModules`** with
+  `emitDecoratorMetadata` (`Json` is imported as a type in `ColumnFilter`).
+- **Tests: the integration test client keeps cookies RPC responses set,**
+  sharing one cookie jar with the GraphQL client, so a test can follow a
+  sign-in or session refresh over RPC.
+- **RPC client: a failed call's log reports the attempts it made,** not
+  always three; refusals are not retried.
+
 ## [1.2.0] - 2026-11-03
 
 ### Security
